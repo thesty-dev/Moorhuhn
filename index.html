@@ -14,7 +14,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#241433;font:16px/1.5 Nunito,system-ui,sans-serif;color:#fff6e4;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;width:100vw;height:100vh;height:100dvh;cursor:none}
 .ov{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(36,20,51,.35),rgba(36,20,51,.8))}
-.ov[hidden]{display:none}
+[hidden]{display:none!important}
 .card{width:min(560px,100%);background:#3b1f4e;border:4px solid #ffb347;border-radius:22px;padding:28px 28px 24px;text-align:center;box-shadow:0 14px 0 #1c0d28,0 30px 60px rgba(0,0,0,.45)}
 h1{font:400 clamp(36px,7vw,52px)/1.05 "Lilita One",Nunito,sans-serif;margin:0 0 6px;color:#ffcf5c;text-shadow:0 4px 0 #a3431f}
 h2{font:400 34px/1.1 "Lilita One",Nunito,sans-serif;margin:0 0 10px;color:#ffcf5c}
@@ -31,6 +31,18 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .stats div{background:#2a1538;border-radius:12px;padding:8px}
 .stats b{display:block;font:400 26px "Lilita One",sans-serif;color:#ffcf5c}
 .small{font-size:14px;opacity:.8}
+.board{margin:14px 0 4px;text-align:left}
+.board h3{font:400 22px "Lilita One",sans-serif;color:#ffcf5c;margin:0 0 6px;text-align:center}
+.board ol{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:38vh;overflow:auto}
+.board li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 12px}
+.board li span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board li b{font:400 20px "Lilita One",sans-serif}
+.board li.me{background:#ffb347;color:#3b1f4e}.board li.me b{color:#3b1f4e}
+.board .empty{text-align:center;opacity:.7;font-size:14px}
+form{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+input{font:600 17px Nunito,sans-serif;padding:10px 14px;min-height:48px;border-radius:12px;border:3px solid #ffb347;background:#fff6e4;color:#3b1f4e;flex:1 1 180px;max-width:280px}
+input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+form button{margin-top:0}
 #touch{position:fixed;inset:auto 0 0 0;display:none;justify-content:space-between;align-items:flex-end;padding:0 14px 14px;pointer-events:none}
 #touch button{pointer-events:auto;width:64px;height:64px;padding:0;font-size:28px;border-radius:50%;background:rgba(59,31,78,.7);color:#fff;box-shadow:none;border:3px solid rgba(255,179,71,.8)}
 #touch .mid{display:flex;gap:10px}
@@ -58,6 +70,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     </ul>
     <p class="small">Weit weg = mehr Punkte (25 / 10 / 5). Goldener Fink: 100. Ballon: +50 und +10 Sekunden. Achte auf die Scheune!</p>
     <p class="small" id="best1"></p>
+    <div class="board"><h3>Bestenliste</h3><ol id="board1"></ol></div>
     <button id="start">Los geht's</button>
   </div>
 </div>
@@ -76,6 +89,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
       <div><b id="fbest">0</b>Rekord</div>
     </div>
     <p id="fmsg"></p>
+    <form id="nameform">
+      <input id="pname" maxlength="16" placeholder="Dein Name" aria-label="Dein Name für die Bestenliste" autocomplete="nickname" required>
+      <button type="submit" id="save">Eintragen</button>
+    </form>
+    <p class="small" id="savemsg"></p>
+    <div class="board"><h3>Bestenliste</h3><ol id="board2"></ol></div>
+    <p class="small" id="boardnote"></p>
     <button id="again">Nochmal</button>
   </div>
 </div>
@@ -380,7 +400,10 @@ function endGame() {
   const newBest = score > best; if (newBest) { best = score; try { localStorage.setItem('pummelfink-best', best); } catch (e) {} }
   $('fscore').textContent = score; $('fhits').textContent = hits; $('facc').textContent = (shots ? Math.round(hits / shots * 100) : 0) + '%'; $('fbest').textContent = best;
   $('fmsg').textContent = newBest && score > 0 ? 'Neuer Rekord! Die Finken zittern.' : score >= 400 ? 'Meisterschütze!' : score >= 200 ? 'Starke Runde!' : 'Die Finken lachen noch. Gleich nochmal?';
-  $('end').hidden = false;
+  lastRun = { s: score, h: hits, a: shots ? Math.round(hits / shots * 100) : 0, t: Date.now() };
+  saved = false; $('nameform').hidden = score <= 0; $('savemsg').textContent = score > 0 ? 'Trag dich in die Bestenliste ein!' : '';
+  renderBoards(); $('end').hidden = false;
+  if (score > 0 && !coarse) setTimeout(() => $('pname').focus(), 50);
 }
 function setPause(on) { if (state !== 'play' && state !== 'pause') return; state = on ? 'pause' : 'play'; $('pause').hidden = !on; }
 function reload() {
@@ -426,6 +449,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;
   keys[e.code] = true;
   if (e.code === 'Space' || e.code === 'KeyR') { e.preventDefault(); reload(); }
   if (e.code === 'KeyP' || e.code === 'Escape') setPause(state === 'play');
@@ -436,7 +460,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 const hold = (id, d) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); tdir = d; }); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { if (tdir === d) tdir = 0; }); };
 hold('tl', -1); hold('tr', 1);
 $('tr2').addEventListener('pointerdown', e => { e.preventDefault(); reload(); });
-$('start').onclick = startGame; $('again').onclick = startGame; $('resume').onclick = () => setPause(false);
+$('start').onclick = startGame; $('again').onclick = () => { $('save').disabled = false; startGame(); }; $('resume').onclick = () => setPause(false);
 addEventListener('blur', () => { if (state === 'play') setPause(true); });
 addEventListener('resize', resize);
 
@@ -588,13 +612,80 @@ function frame(now) {
   update(dt); render();
   requestAnimationFrame(frame);
 }
+// ---------- leaderboard ----------
+const LKEY = 'pummelfink-board', TOP = 10;
+let db = null, uid = null, remote = null, lastRun = null, saved = false, myKey = null;
+function loadLocal() { try { const a = JSON.parse(localStorage.getItem(LKEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveLocal(a) { try { localStorage.setItem(LKEY, JSON.stringify(a)); } catch (e) {} }
+try { $('pname').value = localStorage.getItem('pummelfink-name') || ''; } catch (e) {}
+const clean = e => e && typeof e === 'object' && Number.isFinite(+e.s) ? { n: String(e.n || 'Anonym').slice(0, 16), s: Math.max(0, Math.round(+e.s)), t: +e.t || 0, u: String(e.u || '') } : null;
+function entries() {
+  const src = remote ?? loadLocal();
+  return src.map(clean).filter(Boolean).sort((a, b) => b.s - a.s || a.t - b.t).slice(0, TOP);
+}
+function renderBoard(ol) {
+  const list = entries();
+  ol.replaceChildren();
+  if (!list.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Noch keine Einträge. Sei der Erste!'; ol.append(li); return; }
+  list.forEach((e, i) => {
+    const li = document.createElement('li');
+    if (myKey && e.t === myKey.t && e.u === myKey.u) li.className = 'me';
+    const a = document.createElement('span'), n = document.createElement('span'), b = document.createElement('b');
+    a.textContent = (i + 1) + '.'; n.textContent = e.n; b.textContent = e.s;
+    li.append(a, n, b); ol.append(li);
+  });
+}
+function renderBoards() {
+  renderBoard($('board1')); renderBoard($('board2'));
+  $('boardnote').textContent = db ? 'Die Bestenliste sehen alle, die dieses Spiel öffnen.' : 'Die Bestenliste wird in diesem Browser gespeichert.';
+}
+let writing = Promise.resolve();
+async function submitName(ev) {
+  ev.preventDefault();
+  if (saved || !lastRun) return;
+  const name = $('pname').value.trim().slice(0, 16); if (!name) return;
+  try { localStorage.setItem('pummelfink-name', name); } catch (e) {}
+  saved = true; $('save').disabled = true;
+  const entry = { n: name, s: lastRun.s, h: lastRun.h, a: lastRun.a, t: lastRun.t, u: uid || 'local' };
+  myKey = { t: entry.t, u: entry.u };
+  const loc = loadLocal(); loc.push(entry); loc.sort((a, b) => b.s - a.s); saveLocal(loc.slice(0, 50));
+  $('nameform').hidden = true; $('savemsg').textContent = 'Gespeichert …';
+  if (db && uid) {
+    writing = writing.then(async () => {
+      const ref = db.doc('scores/' + uid), snap = await ref.get();
+      const runs = (snap.exists && Array.isArray(snap.data().runs) ? snap.data().runs : []).slice();
+      runs.push(entry); runs.sort((a, b) => b.s - a.s);
+      await ref.set({ runs: runs.slice(0, TOP) });
+    }).then(() => { $('savemsg').textContent = 'Eingetragen, ' + name + '!'; }, () => { $('savemsg').textContent = 'Online eintragen hat nicht geklappt. Dein Ergebnis ist in diesem Browser gespeichert.'; });
+  } else $('savemsg').textContent = 'Eingetragen, ' + name + '!';
+  const rank = entries().findIndex(e => e.t === entry.t && e.u === entry.u);
+  if (!db) $('savemsg').textContent = rank >= 0 ? 'Platz ' + (rank + 1) + ', ' + name + '!' : 'Gespeichert, ' + name + '. Für die Top 10 reicht es noch nicht.';
+  renderBoards();
+}
+$('nameform').addEventListener('submit', submitName);
+(async () => {
+  try {
+    const c = window.claude; if (!c?.use) return;
+    const [d, u] = await Promise.all([c.use('db'), c.use('user')]);
+    if (!d || !u) return;
+    uid = await u.id(); if (!uid) return;
+    db = d; renderBoards();
+    db.collection('scores').onSnapshot(q => {
+      remote = q.docs.flatMap(sn => { const v = sn.data(); return Array.isArray(v.runs) ? v.runs.map(r => ({ ...r, u: sn.id })) : []; });
+      renderBoards();
+    }, () => {});
+  } catch (e) {}
+})();
+
 function boot(d) {
   resize();
+  renderBoards();
   $('best1').textContent = best ? 'Dein Rekord: ' + best + ' Punkte' : '';
+  if (d && typeof d.name === 'string') $('pname').value = d.name;
   if (d && d.state === 'play') { startGame(); score = d.score | 0; timeLeft = d.timeLeft || GAME_TIME; hits = d.hits | 0; shots = d.shots | 0; setPause(true); }
   requestAnimationFrame(frame);
 }
-window.claude?.hot?.snapshot?.(() => ({ state: state === 'pause' ? 'play' : state, score, timeLeft, hits, shots }));
+window.claude?.hot?.snapshot?.(() => ({ state: state === 'pause' ? 'play' : state, score, timeLeft, hits, shots, name: $('pname').value }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 </script>
