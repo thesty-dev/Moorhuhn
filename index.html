@@ -701,57 +701,62 @@ function drawCrosshair() {
 }
 function drawGun() {
   if (state !== 'play' && state !== 'pause') return;
+  // first-person view: the rifle is held at the lower right and points into the scene towards the aim
   const aim = mouse.in || coarse, ax = aim ? mouse.x : VW / 2, ay = aim ? mouse.y : VH * .4;
-  const px = VW * .6 + (ax - VW / 2) * .32, py = VH + 70;
-  let ang = Math.atan2(ay - py, ax - px);
-  const right = Math.cos(ang) >= 0, dir = right ? -1 : 1;
   const rp = reloading > 0 ? Math.sin(Math.min(1, (1 - reloading / reloadTot) * 1.15) * Math.PI) : 0;
-  ang += dir * (kick * .1) - dir * rp * .45;
-  const dist = Math.hypot(ax - px, ay - py), back = Math.max(0, 640 - dist) * .55 + kick * 34 + rp * 60;
-  // bolt travel: after a shot, and repeatedly while reloading
   const bc = boltT > 0 ? Math.sin((1 - boltT / weapon.cool) * Math.PI) : 0;
-  const bolt = Math.max(bc, reloading > 0 ? Math.abs(Math.sin((reloadTot - reloading) / weapon.reloadPer * Math.PI)) * rp : 0) * 30;
-  ctx.save(); ctx.translate(px, py); ctx.rotate(ang); if (!right) ctx.scale(1, -1); ctx.translate(-back, 0);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#3b1f4e'; ctx.lineWidth = 4;
-  const wood = ctx.createLinearGradient(0, -30, 0, 40); wood.addColorStop(0, '#c98446'); wood.addColorStop(.5, '#a35f2c'); wood.addColorStop(1, '#6e3a1a');
-  const steel = ctx.createLinearGradient(0, -20, 0, 6); steel.addColorStop(0, '#6c7482'); steel.addColorStop(.4, '#3c4250'); steel.addColorStop(1, '#22262f');
-  // barrel
-  ctx.fillStyle = steel; ctx.beginPath(); ctx.roundRect(250, -15, 330, 10, 3); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#22262f'; ctx.beginPath(); ctx.roundRect(566, -17, 16, 14, 2); ctx.fill(); ctx.stroke();
-  // fore-end
-  ctx.fillStyle = wood; ctx.beginPath(); ctx.moveTo(200, -12); ctx.lineTo(392, -9); ctx.quadraticCurveTo(410, -2, 392, 9); ctx.lineTo(210, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = 'rgba(59,31,78,.35)'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(300 + i * 12, -6); ctx.lineTo(296 + i * 12, 8); ctx.stroke(); }
-  ctx.strokeStyle = '#3b1f4e'; ctx.lineWidth = 4;
-  // stock
-  ctx.fillStyle = wood; ctx.beginPath();
-  ctx.moveTo(-90, -30); ctx.lineTo(70, -24); ctx.quadraticCurveTo(118, -20, 138, -16); ctx.lineTo(206, -16); ctx.lineTo(206, 12);
-  ctx.lineTo(150, 12); ctx.quadraticCurveTo(128, 16, 120, 40); ctx.lineTo(98, 40); ctx.quadraticCurveTo(100, 20, 76, 18); ctx.lineTo(-90, 46); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,230,190,.25)'; ctx.beginPath(); ctx.moveTo(-80, -24); ctx.lineTo(70, -19); ctx.lineTo(70, -12); ctx.lineTo(-80, -12); ctx.fill();
-  ctx.fillStyle = '#2b2230'; ctx.beginPath(); ctx.roundRect(-104, -32, 16, 80, 4); ctx.fill(); ctx.stroke();
-  // trigger guard + trigger
-  ctx.beginPath(); ctx.moveTo(158, 12); ctx.quadraticCurveTo(162, 36, 192, 30); ctx.lineTo(200, 12); ctx.stroke();
-  ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(178, 12); ctx.quadraticCurveTo(176, 22, 172, 26); ctx.stroke(); ctx.lineWidth = 4;
+  const bolt = Math.max(bc, reloading > 0 ? Math.abs(Math.sin((reloadTot - reloading) / weapon.reloadPer * Math.PI)) * rp : 0);
+  const sway = Math.sin(elapsed * 1.6) * 4, bob = Math.sin(elapsed * 2.1) * 3;
+  const Nx = VW * .8 + (ax - VW / 2) * .16 + kick * 30 + rp * 30 + sway, Ny = VH + 10 + (ay - VH / 2) * .05 + kick * 40 + rp * 80 + bob;
+  let dx = ax - Nx, dy = ay - Ny; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const len = clamp(dl * .5, 160, 420) - kick * 40;
+  const Fx = Nx + dx * len + rp * 90, Fy = Ny + dy * len - kick * 26 + rp * 60;
+  const K = 2.15, w = t => K * (1 - .6 * t);
+  const c = (t, y) => [Nx + (Fx - Nx) * t, Ny + (Fy - Ny) * t - y * w(t)];
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const OUT = '#3b1f4e';
+  function tube(t0, t1, y0, y1, r0, r1, cols, capCol) {
+    const [x0, yy0] = c(t0, y0), [x1, yy1] = c(t1, y1);
+    let ex = x1 - x0, ey = yy1 - yy0; const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
+    const px = -ey, py = ex, a0 = r0 * w(t0), a1 = r1 * w(t1), ang = Math.atan2(py, px);
+    const g = ctx.createLinearGradient(x0 - px * a0, yy0 - py * a0, x0 + px * a0, yy0 + py * a0);
+    cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
+    ctx.fillStyle = g; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(x0, yy0, a0, a0 * .42, ang, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x0 - px * a0, yy0 - py * a0); ctx.lineTo(x1 - px * a1, yy1 - py * a1); ctx.lineTo(x1 + px * a1, yy1 + py * a1); ctx.lineTo(x0 + px * a0, yy0 + py * a0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x0 - px * a0, yy0 - py * a0); ctx.lineTo(x1 - px * a1, yy1 - py * a1); ctx.moveTo(x0 + px * a0, yy0 + py * a0); ctx.lineTo(x1 + px * a1, yy1 + py * a1); ctx.stroke();
+    ctx.fillStyle = capCol || cols[Math.floor(cols.length / 2)]; ctx.beginPath(); ctx.ellipse(x1, yy1, a1, a1 * .42, ang, 0, 7); ctx.fill(); ctx.stroke();
+    return { x1, y1: yy1, px, py, a1, ang };
+  }
+  const WOOD = ['#e0a060', '#b86c34', '#7a4020'], STEEL = ['#8a93a2', '#454b58', '#1f232b'], DARK = ['#5d6573', '#2b303a', '#14171c'];
+  // barrel + muzzle
+  const m = tube(.38, 1, 2, 2, 8, 8, STEEL, '#2a2e36');
+  ctx.fillStyle = '#0c0d10'; ctx.beginPath(); ctx.ellipse(m.x1, m.y1, m.a1 * .5, m.a1 * .22, m.ang, 0, 7); ctx.fill();
+  // fore-end with a gloved hand holding it
+  tube(.26, .74, -12, -9, 22, 17, WOOD);
   // receiver
-  ctx.fillStyle = steel; ctx.beginPath(); ctx.roundRect(140, -21, 130, 22, 4); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#22262f'; ctx.fillRect(182, -14, 50, 6);
-  // bolt handle
-  const bx = 236 - bolt; ctx.fillStyle = '#8b93a0'; ctx.beginPath(); ctx.roundRect(bx - 28, -16, 34, 9, 3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(bx, -10); ctx.lineTo(bx + 8, 14); ctx.stroke();
-  ctx.fillStyle = '#4a505c'; ctx.beginPath(); ctx.arc(bx + 9, 17, 7, 0, 7); ctx.fill(); ctx.stroke();
-  // scope
-  ctx.fillStyle = '#2f343e'; ctx.beginPath(); ctx.roundRect(190, -32, 12, 14, 2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.roundRect(282, -32, 12, 14, 2); ctx.fill(); ctx.stroke();
-  const sc = ctx.createLinearGradient(0, -54, 0, -28); sc.addColorStop(0, '#5d6573'); sc.addColorStop(.35, '#2b303a'); sc.addColorStop(1, '#16191f');
-  ctx.fillStyle = sc;
-  ctx.beginPath(); ctx.moveTo(150, -52); ctx.lineTo(176, -46); ctx.lineTo(318, -46); ctx.lineTo(352, -56); ctx.lineTo(352, -24); ctx.lineTo(318, -32); ctx.lineTo(176, -32); ctx.lineTo(150, -26); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(180, -44, 130, 3);
-  ctx.fillStyle = '#7fc8e8'; ctx.beginPath(); ctx.ellipse(352, -40, 4, 14, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#c98a3a'; ctx.fillRect(232, -46, 6, 14);
+  const r = tube(.1, .4, 0, 1, 19, 16, STEEL);
+  // stock (closest to the viewer)
+  tube(-.34, .14, -26, -8, 44, 22, WOOD);
+  // bolt handle sticking out to the right
+  const tb = .25 - bolt * .09, [bx, by] = c(tb, -2), bw = w(tb), hx2 = bx + 34 * bw, hy2 = by + 24 * bw;
+  ctx.strokeStyle = OUT; ctx.lineWidth = 11 * bw + 3; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(hx2, hy2); ctx.stroke();
+  ctx.strokeStyle = '#9aa3b0'; ctx.lineWidth = 11 * bw - 3; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(hx2, hy2); ctx.stroke();
+  ctx.fillStyle = '#4a505c'; ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(hx2, hy2, 11 * bw, 0, 7); ctx.fill(); ctx.stroke();
+  // scope on top: mounts, tube, objective bell, lens
+  for (const t of [.17, .33]) { const [x0, y0] = c(t, 12), [x1, y1] = c(t, 30), ww = w(t); ctx.fillStyle = '#2b303a'; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(Math.min(x0, x1) - 7 * ww, Math.min(y0, y1), 14 * ww, Math.abs(y1 - y0), 3); ctx.fill(); ctx.stroke(); }
+  tube(.0, .1, 36, 36, 15, 11, DARK);
+  tube(.1, .42, 36, 36, 10, 10, DARK);
+  const o = tube(.42, .52, 36, 36, 10, 16, DARK, '#2b303a');
+  ctx.fillStyle = '#7fc8e8'; ctx.beginPath(); ctx.ellipse(o.x1, o.y1, o.a1 * .78, o.a1 * .33, o.ang, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.ellipse(o.x1 - o.px * o.a1 * .3, o.y1 - o.py * o.a1 * .3 - 2, o.a1 * .22, o.a1 * .09, o.ang, 0, 7); ctx.fill();
+  const [rx, ry] = c(.27, 38); ctx.fillStyle = '#c98a3a'; ctx.beginPath(); ctx.arc(rx, ry - 12 * w(.27), 5 * w(.27), 0, 7); ctx.fill();
   // muzzle flash
   if (flash > 0) {
-    const k = flash / .08; ctx.save(); ctx.translate(590, -10); ctx.scale(k, k);
-    ctx.fillStyle = 'rgba(255,200,80,.9)'; ctx.beginPath();
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = i % 2 ? 14 : (i % 4 ? 38 : 60); ctx.lineTo(Math.cos(a) * r * (Math.cos(a) > 0 ? 1.4 : .5), Math.sin(a) * r * .7); }
-    ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.arc(8, 0, 12, 0, 7); ctx.fill(); ctx.restore();
+    const k = flash / .08 * (1.2 + w(1) * .2); ctx.save(); ctx.translate(m.x1 + dx * 10, m.y1 + dy * 10); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(k, k);
+    ctx.fillStyle = 'rgba(255,190,70,.9)'; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, rr = i % 2 ? 12 : (i % 4 ? 30 : 46); ctx.lineTo(Math.cos(a) * rr * (Math.cos(a) > 0 ? 1.3 : .6), Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fff6d0'; ctx.beginPath(); ctx.arc(4, 0, 13, 0, 7); ctx.fill(); ctx.restore();
   }
   ctx.restore();
 }
